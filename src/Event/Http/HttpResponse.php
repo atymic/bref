@@ -116,20 +116,32 @@ final class HttpResponse
      */
     private function checkHeadersSize(array $headers, ?string $awsRequestId): void
     {
+        $headerDetails = [];
         $estimatedHeadersSize = 0;
+
         foreach ($headers as $name => $values) {
-            $estimatedHeadersSize += strlen($name);
             if (is_array($values)) {
                 foreach ($values as $value) {
-                    $estimatedHeadersSize += strlen($value);
+                    $size = strlen($name) + strlen($value);
+                    $estimatedHeadersSize += $size;
+                    $headerDetails[] = ['name' => $name, 'size' => $size, 'value' => $value];
                 }
             } else {
-                $estimatedHeadersSize += strlen($values);
+                $size = strlen($name) + strlen($values);
+                $estimatedHeadersSize += $size;
+                $headerDetails[] = ['name' => $name, 'size' => $size, 'value' => $values];
             }
         }
 
         if ($estimatedHeadersSize > 9_500) {
-            echo "$awsRequestId\tWARNING\tThe total size of HTTP response headers is estimated to be above 10 KB, which is the API Gateway limit. If the limit is reached, the HTTP response will be a 500 error.\n";
+            usort($headerDetails, fn (array $a, array $b) => $b['size'] <=> $a['size']);
+
+            $breakdown = array_map(
+                fn (array $h) => "{$h['name']}: {$h['size']}B [{$h['value']}]",
+                $headerDetails
+            );
+
+            echo "$awsRequestId\tWARNING\tHTTP response headers ~{$estimatedHeadersSize}B (limit 10KB). Breakdown: " . implode(' | ', $breakdown) . "\n";
         }
     }
 }
